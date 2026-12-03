@@ -56,11 +56,18 @@ export async function request(
   token = "",
   profile?: Profile,
   scope: Scope = "global",
+  prioritizeContact = false,
 ): Promise<{ profile?: Profile; token?: string; matches?: Match[] }> {
   if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_PREVIEW === "true") {
     const { previewRequest } = await import("./preview");
     try {
-      return await previewRequest(action, token, profile, scope);
+      return await previewRequest(
+        action,
+        token,
+        profile,
+        scope,
+        prioritizeContact,
+      );
     } catch (e) {
       if (e instanceof Error && e.message.includes("Unable to authorize"))
         throw new PublicError(copy.errors.privateLink, "authorization");
@@ -78,7 +85,12 @@ export async function request(
         apikey: key,
         "X-Management-Token": token,
       },
-      body: JSON.stringify({ action, profile, scope }),
+      body: JSON.stringify({
+        action,
+        profile,
+        scope,
+        ...(prioritizeContact ? { prioritizeContact: true } : {}),
+      }),
       cache: "no-store",
     });
   } catch {

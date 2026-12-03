@@ -188,11 +188,11 @@ All authoritative production matching runs in the Edge Function. `shared/core.ts
 
 - Artist overlap 0.75; songs 0.20; optional genres 0.05. Rank weights are 5, 4, 3, 2, 1. Overlap contributes the smaller of the two rank weights, divided by the larger total rank weight of the two lists. Categories absent on either profile are omitted from the weighted denominator.
 - Songs use normalized title and artist. If either artist is absent, an equal title contributes half weight. Conflicting known artists do not match. Each candidate song is used at most once.
-- Two distinct shared top artists are required for results. Three shared top artists plus that candidate's explicit contact consent are required for Instagram. These thresholds are deliberately conservative, not evidence of a probability. Multiple people can match. No mutual acceptance is implied.
+- Two distinct shared top artists are required for results. Three shared top artists plus that candidate's separate explicit contact consent are required for Instagram or email. These thresholds are deliberately conservative, not evidence of a probability. Multiple people can match. No mutual acceptance is implied.
 - Evidence coverage is separate: results report how many song/genre slots both people supplied. Minutes and locations never alter score. Listening minutes are stored as optional profile display data, not exposed when irrelevant to shared-music explanations.
 - Unicode NFKC, case, whitespace, and typographic quote/dash normalization; original display text is retained. No fuzzy matching, transliteration, external catalog, or inferred genres. Spelling variants, collaborations, translated names and inconsistent location labels can miss matches.
-- GIN-indexed artist **or exact title+artist song** overlap retrieves at most 300 active candidates, ordered by creation time and ID. Songs-only candidates cannot pass the artist threshold. This bound reduces CPU/bandwidth but can omit later, better candidates in large pools, especially in local filters. Scoring and local filtering happen after retrieval; an empty local result can reflect this bound. The browser receives at most five minimal matches, never the participant database.
-- Candidate RPC omits handles; the function re-reads the final candidates, rescoring and checking current participation, location and consent before returning their authorized details. No persistent match cache. Responses disable HTTP caching. Already viewed/copied information cannot be recalled; in-flight requests can overlap changes.
+- GIN-indexed artist **or exact title+artist song** overlap retrieves at most 5,000 active candidates (in pages of 500), ordered by creation time and ID. Songs-only candidates cannot pass the artist threshold. This bound reduces CPU/bandwidth but can omit later, better candidates in large pools, especially in local filters. Scoring and local filtering happen after retrieval; an empty local result can reflect this bound. The browser receives at most five minimal matches, never the participant database.
+- Candidate RPC omits handles and email addresses; it supplies only a server-side contact-availability flag for optional contact-first ranking. The function re-reads the final candidates, rescoring and checking current participation, location and consent before returning their authorized details. No persistent match cache. Responses disable HTTP caching. Already viewed/copied information cannot be recalled; in-flight requests can overlap changes.
 - Anonymous abuse limits persist in Postgres: 120 requests/hour per salted gateway IP hash, 5 signup attempts/day per hash, 60 private operations/hour per token, and 20 match refreshes/hour per token. Shared networks share limits. No continuous polling or invasive fingerprinting. Rate buckets are cleaned on requests after expiry (maximum 24-hour window). Idle expired buckets may remain until the next request; provider logs have separate retention. Tune these limits for observed traffic.
 - Bottlenecks include database size/compute/connections, Edge invocation quotas, rate-bucket churn and candidate retrieval. OCR consumes the visitor's CPU/memory and CDN bandwidth, not backend compute. Monitor free-plan usage; pause signups before limits. No specific capacity or free-tier permanence is promised.
 
@@ -298,3 +298,30 @@ npx vercel --prod
 ```
 
 The migration is `202612030001_email_contact.sql`. Apply it before the new Edge Function, since the new function selects the email columns. The database RPC's two new arguments have safe defaults so the existing backend can still create profiles between migration and backend deployment. Existing frontend clients omit email choices and the new backend treats these as blank/off. Refresh open pages after deployment to use the new controls. No new environment variables or email provider is needed. The older JSON rollback script is scoped to the typed-column migration before this email migration; it is not a rollback procedure for the email schema.
+
+## Increased candidate limit
+
+Migration `202612030002_candidate_limit.sql` raises the database candidate ceiling from 300 to 5,000. The Edge Function requests the same ceiling, retrieving pages of 500 before scoring the collected candidates. Results remain limited to five matches and contact thresholds are unchanged. This aligns with the default 5,000 stored-profile signup cap; raising that signup cap later does not automatically raise the matching ceiling. Oldest-first truncation remains possible beyond the new ceiling. Larger pools require more backend data transfer and scoring; this is not a load-test or capacity guarantee.
+
+With the CLI configuration that defaults to the local stack, deploy this backend change using:
+
+```sh
+npx supabase db push --remote
+npx supabase functions deploy wrapmatch --no-verify-jwt
+```
+
+Apply the migration before deploying the Edge Function. No Vercel deployment is needed for this candidate-limit change alone.
+
+## Contact-first result option
+
+The results-page checkbox **Prioritize people I can contact** is off by default. When enabled, matches sharing an email or Instagram handle with the requesting participant come first; music score and stable ID order sort each group. Contact availability requires at least three shared top artists and the other person's separate consent. Matches without contact details still fill remaining slots. The result cap remains five, the two-artist eligibility threshold is unchanged, and the option does not affect music scores or the owner eligibility totals. Turning the option off restores music-first ordering. The preference applies to the current page session, including location changes and refreshes; reloading starts with it off.
+
+Migration `202612030003_contact_priority.sql` adds only a boolean availability signal to the existing service-role-only candidate RPC. No raw contact details or profile schema fields are added. All candidates within the bounded search pool are ranked before the five-result cutoff. Selected profiles are still reread before contacts are returned. Availability is computed during candidate retrieval, so ranking adds no per-candidate network requests. In-flight consent changes can still affect which results survive the final check.
+
+Deploy in order:
+
+```sh
+npx supabase db push --remote
+npx supabase functions deploy wrapmatch --no-verify-jwt
+npx vercel --prod
+```

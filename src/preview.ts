@@ -77,6 +77,7 @@ export async function previewRequest(
   token = "",
   profile?: Profile,
   scope: Scope = "global",
+  prioritizeContact = false,
 ) {
   const all = records();
   if (action === "create") {
@@ -95,7 +96,8 @@ export async function previewRequest(
   const me = all.find((r) => r.token_hash === hash);
   if (!me) throw Error("Unable to authorize this private link.");
   if (action === "read") return { profile: me.profile };
-  if (action === "matches") return { matches: matches(me, all, scope) };
+  if (action === "matches")
+    return { matches: matches(me, all, scope, prioritizeContact) };
   if (action === "revoke-contact") {
     me.profile.shareContact = false;
     me.profile.shareEmail = false;

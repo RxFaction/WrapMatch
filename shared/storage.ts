@@ -29,6 +29,7 @@ export type ProfileRow = Omit<
   > & {
     id: string;
     token_hash?: string;
+    contact_available?: boolean;
   };
 // Explicit projections keep future columns from accidentally entering API responses.
 export const PROFILE_SELECT =
@@ -57,6 +58,9 @@ export function fromRow(row: ProfileRow): Stored {
   return {
     id: row.id,
     token_hash: row.token_hash || "",
+    ...(typeof row.contact_available === "boolean"
+      ? { contactAvailable: row.contact_available }
+      : {}),
     profile: {
       name: row.display_name,
       adult: row.adult_confirmed,

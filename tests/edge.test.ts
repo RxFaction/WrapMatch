@@ -38,6 +38,12 @@ vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
   } else if (path === "match_candidates")
     result = rows
       .filter((r) => r.profile.participating && r.id !== body.own_id)
+      .slice(0, body.cap)
+      .slice(
+        Number(u.searchParams.get("offset") || 0),
+        Number(u.searchParams.get("offset") || 0) +
+          Number(u.searchParams.get("limit") || 500),
+      )
       .map((r) => {
         const {
           instagram_handle: _,
@@ -46,7 +52,14 @@ vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
           share_email: ____,
           ...columns
         } = toColumns(r.profile);
-        return { id: r.id, ...columns };
+        return {
+          id: r.id,
+          ...columns,
+          contact_available: Boolean(
+            (r.profile.shareContact && r.profile.instagram) ||
+              (r.profile.shareEmail && r.profile.email),
+          ),
+        };
       });
   else if (path === "profiles") {
     let selected = rows.filter(
@@ -260,4 +273,71 @@ it("saves optional email and withdraws both contact consents", async () => {
     shareEmail: false,
     shareContact: false,
   });
+});
+
+it("scores candidates beyond the first page before selecting the best five", async () => {
+  const { token } = await (await call("create", "", { profile: p })).json();
+  for (let i = 0; i < 501; i++) {
+    rows.push({
+      id: crypto.randomUUID(),
+      token_hash: "",
+      profile: { ...p, name: "Earlier", artists: [...p.artists].reverse() },
+    });
+  }
+  const newestId = crypto.randomUUID();
+  rows.push({
+    id: newestId,
+    token_hash: "",
+    profile: { ...p, name: "Newest strongest match" },
+  });
+  const response = await call("matches", token);
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.matches).toHaveLength(5);
+  expect(result.matches[0].id).toBe(newestId);
+});
+
+it("prioritizes a sixth reachable candidate and honors subsequent consent revocation", async () => {
+  const { token } = await (await call("create", "", { profile: p })).json();
+  for (let i = 0; i < 5; i++)
+    rows.push({
+      id: crypto.randomUUID(),
+      token_hash: "",
+      profile: { ...p, name: "Closest" },
+    });
+  const sixth: Stored = {
+    id: crypto.randomUUID(),
+    token_hash: "",
+    profile: {
+      ...p,
+      name: "Reachable",
+      artists: ["A", "B", "C", "X", "Y"],
+      email: "hello@example.com",
+      shareEmail: true,
+    },
+  };
+  rows.push(sixth);
+  expect(
+    (await (await call("matches", token)).json()).matches.some(
+      (m: { id: string }) => m.id === sixth.id,
+    ),
+  ).toBe(false);
+  const prioritized = (
+    await (await call("matches", token, { prioritizeContact: true })).json()
+  ).matches;
+  expect(prioritized).toHaveLength(5);
+  expect(prioritized[0]).toMatchObject({
+    id: sixth.id,
+    email: "hello@example.com",
+  });
+  expect(prioritized[0]).not.toHaveProperty("contact_available");
+  sixth.profile.shareEmail = false;
+  expect(
+    (
+      await (await call("matches", token, { prioritizeContact: true })).json()
+    ).matches.some((m: { id: string }) => m.id === sixth.id),
+  ).toBe(false);
+  expect(
+    (await call("matches", token, { prioritizeContact: "true" })).status,
+  ).toBe(400);
 });

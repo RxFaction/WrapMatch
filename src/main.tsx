@@ -498,7 +498,15 @@ function ProfileEditor({
     </>
   );
 }
-function MatchCard({ match, lead }: { match: Match; lead: boolean }) {
+function MatchCard({
+  match,
+  lead,
+  prioritizeContact = false,
+}: {
+  match: Match;
+  lead: boolean;
+  prioritizeContact?: boolean;
+}) {
   return (
     <article className={`match-card ${lead ? "match-card--lead" : ""}`}>
       <div className="match-card-header">
@@ -507,7 +515,11 @@ function MatchCard({ match, lead }: { match: Match; lead: boolean }) {
         </span>
         <div>
           <p className="section-label">
-            {lead ? t.results.lead : t.results.other}
+            {lead
+              ? prioritizeContact
+                ? t.results.priorityLead
+                : t.results.lead
+              : t.results.other}
           </p>
           <h2 dir="auto">{match.name}</h2>
           {match.location && (
@@ -593,6 +605,7 @@ function App() {
     [results, setResults] = useState<Match[]>([]),
     [matchesReady, setMatchesReady] = useState(false),
     [scope, setScope] = useState<Scope>("global"),
+    [prioritizeContact, setPrioritizeContact] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -724,11 +737,11 @@ function App() {
     setEditing(Boolean(token));
     go(next);
   };
-  const refresh = async (next = scope) => {
+  const refresh = async (next = scope, contactFirst = prioritizeContact) => {
     setMatchesReady(false);
     setResults([]);
     await run(async () => {
-      const r = await request("matches", token, undefined, next);
+      const r = await request("matches", token, undefined, next, contactFirst);
       setResults(r.matches || []);
       setMatchesReady(true);
     });
@@ -760,7 +773,13 @@ function App() {
         `${paths.results}#manage=${key}`,
       );
       setNotice(t.results.saved);
-      const found = await request("matches", key);
+      const found = await request(
+        "matches",
+        key,
+        undefined,
+        "global",
+        prioritizeContact,
+      );
       setResults(found.matches || []);
       setMatchesReady(true);
     });
@@ -1076,19 +1095,16 @@ function App() {
                 <span className="eyebrow">{t.home.howEyebrow}</span>
                 <h2 id="how-heading">{t.home.howTitle}</h2>
               </div>
-              <ol>
-                {t.home.steps.map((step, i) => (
+              <ul>
+                {t.home.steps.map((step) => (
                   <li key={step.title}>
-                    <span className="how-number" aria-hidden="true">
-                      0{i + 1}
-                    </span>
                     <div>
                       <h3>{step.title}</h3>
                       <p>{step.text}</p>
                     </div>
                   </li>
                 ))}
-              </ol>
+              </ul>
             </section>
           </>
         )}
@@ -1340,6 +1356,22 @@ function App() {
                   </button>
                   <p>{t.results.filterHint}</p>
                 </div>
+                <label className="check contact-preference">
+                  <input
+                    type="checkbox"
+                    checked={prioritizeContact}
+                    disabled={busy}
+                    onChange={(event) => {
+                      const next = event.target.checked;
+                      setPrioritizeContact(next);
+                      void refresh(scope, next);
+                    }}
+                  />
+                  <span>
+                    {t.results.prioritizeContact}
+                    <small>{t.results.prioritizeContactHint}</small>
+                  </span>
+                </label>
                 {busy ? (
                   <div className="matching-state" role="status">
                     <Wave compact />
@@ -1361,7 +1393,11 @@ function App() {
                   <div className="matches-grid">
                     {results.map((match, i) => (
                       <React.Fragment key={match.id}>
-                        <MatchCard match={match} lead={i === 0} />
+                        <MatchCard
+                          match={match}
+                          lead={i === 0}
+                          prioritizeContact={prioritizeContact}
+                        />
                         {i === 0 && returnCard}
                       </React.Fragment>
                     ))}

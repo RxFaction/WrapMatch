@@ -3,7 +3,7 @@
   "tagline": "Your year in music. Your kind of people.",
   "cta": "Find your music match.",
   "home": {
-    "eyebrow": "GOOD TASTE FINDS GOOD COMPANY",
+    "eyebrow": "Meet through music.",
     "headlineFirst": "Your year in music.",
     "headlineSecond": "Your kind of people.",
     "intro": "Find people who share your music taste, starting with your Wrapped results.",
@@ -12,7 +12,7 @@
     "small": "18+ · Your top five is all you need",
     "artLabel": "A YEAR ON REPEAT",
     "artCaption": "Different people. Same frequency.",
-    "howTitle": "A few favorites. A little common ground.",
+    "howTitle": "A few favorites, a lot of common ground.",
     "steps": [
       {
         "title": "Bring your music",
@@ -186,7 +186,10 @@
     "edit": "Edit my profile",
     "saved": "Your profile is saved. Keep your return link somewhere private.",
     "loadErrorTitle": "Your matches couldn’t load.",
-    "email": "Email: {email}"
+    "email": "Email: {email}",
+    "prioritizeContact": "Prioritize people I can contact",
+    "prioritizeContactHint": "Show matches who share email or Instagram with you first, then sort by music similarity. Contact sharing still requires at least three shared top artists. Off means closest music overlap first.",
+    "priorityLead": "TOP MATCH FOR YOU"
   },
   "return": {
     "title": "Your way back.",

@@ -464,7 +464,7 @@ button {
   line-height: 1.3;
   margin-top: 14px;
 }
-.how-section ol {
+.how-section ul {
   list-style: none;
   padding: 0;
   margin: 0;
@@ -472,19 +472,8 @@ button {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 25px;
 }
-.how-section li {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-.how-number {
-  color: #9c94b5;
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding-top: 3px;
-}
 .how-section h3 {
-  font-size: 0.9375rem;
+  font-size: 1.1875rem;
   letter-spacing: -0.02em;
   margin-bottom: 10px;
   font-weight: 750;
@@ -1242,6 +1231,10 @@ progress::-moz-progress-bar {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.contact-preference {
+  margin: 0 0 28px;
+  max-width: 680px;
+}
 .match-card--lead {
   grid-column: 1/-1;
   padding: 36px;
@@ -1746,25 +1739,18 @@ progress::-moz-progress-bar {
     margin-top: 13px;
     max-width: 330px;
   }
-  .how-section ol {
+  .how-section ul {
     grid-template-columns: 1fr;
     gap: 23px;
   }
-  .how-section li {
-    gap: 17px;
-  }
   .how-section h3 {
     margin-bottom: 7px;
-    font-size: 1rem;
+    font-size: 1.25rem;
   }
   .how-section p {
     max-width: 430px;
     font-size: 0.875rem;
     line-height: 1.8;
-  }
-  .how-number {
-    font-size: 0.6875rem;
-    margin-top: 2px;
   }
   .site-footer {
     padding-top: 25px;

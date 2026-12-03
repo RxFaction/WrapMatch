@@ -170,6 +170,12 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "Too many requests. Try again later." }, 429);
     if (action === "read") return respond({ profile: me.profile });
     if (action === "matches") {
+      if (
+        body.prioritizeContact !== undefined &&
+        typeof body.prioritizeContact !== "boolean"
+      )
+        return respond({ error: "Invalid match preference." }, 400);
+      const prioritizeContact = body.prioritizeContact === true;
       if (!["global", "country", "region", "city"].includes(body.scope))
         return respond({ error: "Invalid location filter." }, 400);
       if (
@@ -184,16 +190,31 @@ Deno.serve(async (req: Request) => {
           429,
         );
       if (!me.profile.participating) return respond({ matches: [] });
-      const candidates = await db("rpc/match_candidates", "POST", {
-        keys: indexKeys(me.profile).artist_keys,
-        songs: indexKeys(me.profile).song_keys,
-        own_id: me.id,
-        cap: CONFIG.candidateLimit,
-      });
+      // Fetch bounded pages so a single database API response cannot truncate
+      // the larger pool at its default row limit. Score after collecting pages.
+      const candidates: ProfileRow[] = [];
+      const keys = indexKeys(me.profile);
+      const pageSize = 500;
+      for (let offset = 0; offset < CONFIG.candidateLimit; offset += pageSize) {
+        const limit = Math.min(pageSize, CONFIG.candidateLimit - offset);
+        const page: ProfileRow[] = await db(
+          `rpc/match_candidates?offset=${offset}&limit=${limit}`,
+          "POST",
+          {
+            keys: keys.artist_keys,
+            songs: keys.song_keys,
+            own_id: me.id,
+            cap: CONFIG.candidateLimit,
+          },
+        );
+        candidates.push(...page);
+        if (page.length < limit) break;
+      }
       let found = matches(
         me,
         candidates.map((r: ProfileRow) => fromRow(r)),
         body.scope as Scope,
+        prioritizeContact,
       );
       // Re-read each returned candidate to honor deletion, withdrawal and consent changes since retrieval.
       const fresh = await Promise.all(
@@ -202,10 +223,15 @@ Deno.serve(async (req: Request) => {
             `profiles?id=eq.${m.id}&participating=eq.true&select=${PROFILE_SELECT}`,
           );
           if (!rs[0]) return null;
-          return matches(me, [fromRow(rs[0])], body.scope)[0] || null;
+          return fromRow(rs[0]);
         }),
       );
-      found = fresh.filter((m): m is NonNullable<typeof m> => m !== null);
+      found = matches(
+        me,
+        fresh.filter((m): m is NonNullable<typeof m> => m !== null),
+        body.scope,
+        prioritizeContact,
+      );
       return respond({ matches: found });
     }
     if (action === "delete") {

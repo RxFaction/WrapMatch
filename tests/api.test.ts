@@ -63,3 +63,16 @@ it("does not display unexpected service errors verbatim", async () => {
     "temporarily unavailable",
   );
 });
+
+it("sends the optional contact-priority preference to the backend", async () => {
+  vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "public-key");
+  vi.mocked(fetch).mockResolvedValue(
+    new Response(JSON.stringify({ matches: [] })),
+  );
+  const { request } = await import("../src/api");
+  await request("matches", "private", undefined, "global", true);
+  expect(
+    JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string),
+  ).toMatchObject({ prioritizeContact: true });
+});

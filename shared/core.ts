@@ -17,7 +17,12 @@ export type Profile = {
   email: string;
   shareEmail: boolean;
 };
-export type Stored = { id: string; profile: Profile; token_hash: string };
+export type Stored = {
+  id: string;
+  profile: Profile;
+  token_hash: string;
+  contactAvailable?: boolean;
+};
 export type Scope = "global" | "country" | "region" | "city";
 export const CONFIG = {
   artistWeight: 0.75,
@@ -25,7 +30,7 @@ export const CONFIG = {
   genreWeight: 0.05,
   minArtists: 2,
   contactArtists: 3,
-  candidateLimit: 300,
+  candidateLimit: 5000,
   maxMatches: 5,
 };
 export function normalize(s: string): string {
@@ -257,7 +262,12 @@ export function inScope(a: Profile, b: Profile, scope: Scope) {
     (k) => !!normalize(a[k]) && normalize(a[k]) === normalize(b[k]),
   );
 }
-export function matches(me: Stored, records: Stored[], scope: Scope) {
+export function matches(
+  me: Stored,
+  records: Stored[],
+  scope: Scope,
+  prioritizeContact = false,
+) {
   if (!me.profile.participating) return [];
   return records
     .filter(
@@ -266,9 +276,24 @@ export function matches(me: Stored, records: Stored[], scope: Scope) {
         r.profile.participating &&
         inScope(me.profile, r.profile, scope),
     )
-    .map((r) => ({ r, e: compare(me.profile, r.profile) }))
+    .map((r) => {
+      const e = compare(me.profile, r.profile);
+      const reachable =
+        e.artists.length >= CONFIG.contactArtists &&
+        (r.contactAvailable ??
+          Boolean(
+            (r.profile.shareContact && r.profile.instagram) ||
+              (r.profile.shareEmail && r.profile.email),
+          ));
+      return { r, e, reachable };
+    })
     .filter((x) => x.e.meaningful)
-    .sort((a, b) => b.e.score - a.e.score || a.r.id.localeCompare(b.r.id))
+    .sort(
+      (a, b) =>
+        (prioritizeContact ? Number(b.reachable) - Number(a.reachable) : 0) ||
+        b.e.score - a.e.score ||
+        a.r.id.localeCompare(b.r.id),
+    )
     .slice(0, CONFIG.maxMatches)
     .map(({ r, e }) => ({
       id: r.id,
