@@ -8,6 +8,34 @@ WrapMatch helps people connect through their music taste. Bring your Spotify Wra
 
 ![WrapMatch: Your year in music. Your kind of people.](public/social-card-v1.png)
 
+## Early traction
+
+- **300+ user signups in under 24 hours.**
+- **70+ verified matches**, counted as unique qualifying pairs sharing at least two top artists.
+
+## Technology stack
+
+| Layer | Technologies and purpose |
+| --- | --- |
+| Frontend | **React 19, TypeScript, HTML, CSS** — mobile-first interface, editable ranked lists, location filters, and profile management. |
+| Build tooling | **Vite 7, Node.js, npm** — development server, TypeScript checks, dependency management, and production bundling. |
+| Screenshot recognition | **Tesseract.js 6, Web Workers, WebAssembly, Canvas API** — browser-local image preprocessing and OCR, with editable extraction results. Recognition assets are downloaded from jsDelivr and Project Naptha. |
+| Backend | **Supabase Edge Functions, Deno, TypeScript** — request validation, authoritative matching, contact-consent checks, and rate limiting. |
+| Database | **Supabase PostgreSQL, SQL, PL/pgSQL, PostgREST** — typed profile columns, ordered arrays, migrations, database functions, constraints, row-level security, and GIN indexes for candidate lookup. |
+| Private-link access | **Web Crypto API, SHA-256** — generated management tokens with only their hashes stored in the database. |
+| Hosting | **Vercel** for the frontend; **Supabase** for the database and Edge Function. |
+| Testing | **Vitest, Playwright, PGlite** — matching and validation checks, browser flows, and local PostgreSQL storage, migration, and authorization tests. |
+| Design assets | **SVG, Manrope variable fonts** — custom wave artwork and locally hosted typography. |
+| Development workflow | **Git, GitHub, Prettier** — version control, repository hosting, and code formatting. |
+
+## Engineering highlights
+
+- **Browser-local OCR:** screenshots are processed on the visitor's device; reviewed structured fields are sent to the backend. Manual entry provides an independent path when recognition is imperfect.
+- **Explainable matching:** shared TypeScript logic calculates rank-weighted music overlap and returns the artists, songs, and genres behind each result. Production ranking runs on the backend.
+- **Consent-aware contact ranking:** an optional preference promotes reachable matches using a database availability flag. Contact details are rechecked before being returned, without a separate lookup for every candidate.
+- **Bounded candidate retrieval:** indexed database queries retrieve up to 5,000 candidates in pages of 500 before the best five results are selected.
+- **Profile lifecycle controls:** private return links support editing, separate contact-sharing choices, revocation, withdrawal, and deletion without a Spotify account or password-based signup.
+
 ## A few favorites, a lot of common ground.
 
 ### Bring your music
