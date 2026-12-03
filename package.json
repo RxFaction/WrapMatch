@@ -9,7 +9,9 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:browser": "node tests/browser.mjs",
-    "format": "prettier --write src shared tests supabase/functions README.md VERIFICATION.md"
+    "format": "prettier --write src shared tests supabase/functions README.md VERIFICATION.md",
+    "preview": "vite preview --host 127.0.0.1",
+    "test:production": "node tests/browser-production.mjs"
   },
   "dependencies": {
     "react": "19.2.0",

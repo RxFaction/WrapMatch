@@ -217,8 +217,8 @@ Deno.serve(async (req: Request) => {
     if (action === "withdraw" || action === "revoke-contact") {
       const patch =
         action === "withdraw"
-          ? { participating: false, share_contact: false }
-          : { share_contact: false };
+          ? { participating: false, share_contact: false, share_email: false }
+          : { share_contact: false, share_email: false };
       const updated = await db(
         `profiles?id=eq.${me.id}&token_hash=eq.${hash}&select=${PROFILE_SELECT}`,
         "PATCH",

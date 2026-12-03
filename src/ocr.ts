@@ -1,4 +1,5 @@
 import { digits } from "../shared/core";
+import { summaryCrops, type ReadLine } from "./ocr-layout";
 export const languages = [
   ["eng", "English", "en"],
   ["spa", "Español", "es"],
@@ -42,6 +43,7 @@ export function extract(text: string) {
     | "minutes"
     | "stats";
   let section: Section | null = null;
+  let statsNoise = 0;
   const rankLine = /^([1-5])[.)、:\s-]+(.+?)\s*$/;
   const song = (value: string) => {
     const [title, ...artist] = value.split(/\s+[—–-]\s+/);
@@ -50,7 +52,11 @@ export function extract(text: string) {
   for (const rawLine of digits(text).split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
-    if (/^(?:your )?top artists\s*:?\s+(?:your )?top songs\s*:?$/i.test(line)) {
+    if (
+      /^(?:your )?top artists\s*:?\s+(?:your )?top songs\s*:?(?:\s+.*)?$/i.test(
+        line,
+      )
+    ) {
       section = "paired";
       continue;
     }
@@ -70,12 +76,14 @@ export function extract(text: string) {
       section = "songs";
       continue;
     }
-    if (/^minutes listened\s*:?\s+top genre\s*:?$/i.test(line)) {
+    if (/^minutes listened\s*:?\s+top genre\s*:?(?:\s+.*)?$/i.test(line)) {
       section = "stats";
+      statsNoise = 0;
       continue;
     }
     if (/^minutes listened\s*:?$/i.test(line)) {
       section = "minutes";
+      statsNoise = 0;
       continue;
     }
     if (/^top genres?\s*:?$/i.test(line)) {
@@ -92,6 +100,8 @@ export function extract(text: string) {
           if (section === "stats" && !/^\d/.test(m[2])) out.genres = [m[2]];
         }
       }
+      if (!m && !/spotify|swipe|wrapped/i.test(line) && statsNoise++ < 2)
+        continue;
       section = null;
       continue;
     }
@@ -118,7 +128,9 @@ export function extract(text: string) {
       }
       continue;
     }
-    const m = line.match(rankLine);
+    // A focused list can join a rank directly to a name (for example 2GOAGAIN).
+    // Only accept this under a labeled section and in the expected rank order.
+    const m = line.match(rankLine) || line.match(/^([1-5])(?=[\p{L}$])(.+?)$/u);
     if (section === "artists" || section === "songs" || section === "genres") {
       if (m) {
         if (Number(m[1]) !== out[section].length + 1) continue;
@@ -148,9 +160,11 @@ export async function recognize(
   if (signal.aborted) throw Error("Reading cancelled.");
   let worker: Awaited<ReturnType<typeof createWorker>> | undefined;
   let cancelled = false;
+  let progressBase = 0,
+    progressSpan = 1;
   const cancel = () => {
     cancelled = true;
-    void worker?.terminate();
+    void worker?.terminate().catch(() => {});
   };
   signal.addEventListener("abort", cancel);
   try {
@@ -164,13 +178,16 @@ export async function recognize(
         langPath: "https://tessdata.projectnaptha.com/4.0.0",
         cacheMethod: "none",
         logger: (m) => {
-          if (m.status === "recognizing text") onProgress(m.progress);
+          if (m.status === "recognizing text")
+            onProgress(progressBase + progressSpan * m.progress);
         },
       },
     );
     if (cancelled) throw Error("Reading cancelled.");
     let text = "";
-    for (const file of files) {
+    for (const [fileIndex, file] of files.entries()) {
+      progressBase = fileIndex / files.length;
+      progressSpan = 0.55 / files.length;
       if (cancelled) throw Error("Reading cancelled.");
       const bitmap = await createImageBitmap(file);
       try {
@@ -178,13 +195,85 @@ export async function recognize(
           throw Error("Image is too large. Use a cropped screenshot.");
         const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height)),
           canvas = document.createElement("canvas");
-        canvas.width = Math.round(bitmap.width * scale);
-        canvas.height = Math.round(bitmap.height * scale);
-        const ctx = canvas.getContext("2d")!;
-        ctx.filter = "grayscale(1) contrast(1.15)";
-        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        text += (await worker.recognize(canvas)).data.text + "\n";
-        canvas.width = canvas.height = 0;
+        try {
+          canvas.width = Math.round(bitmap.width * scale);
+          canvas.height = Math.round(bitmap.height * scale);
+          const ctx = canvas.getContext("2d")!;
+          ctx.filter = "grayscale(1) contrast(1.15)";
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          await worker.setParameters({
+            tessedit_pageseg_mode: "3" as import("tesseract.js").PSM,
+          });
+          const full = await worker.recognize(
+            canvas,
+            {},
+            { text: true, blocks: true },
+          );
+          if (cancelled) throw Error("Reading cancelled.");
+          const lines: ReadLine[] =
+            full.data.blocks?.flatMap((b) =>
+              b.paragraphs.flatMap((p) => p.lines),
+            ) || [];
+          const crops = summaryCrops(lines, canvas.width, canvas.height);
+          let readText = full.data.text;
+          if (crops) {
+            const pieces: string[] = [];
+            const sections = [
+              ["Top Artists", crops.artists, "6"],
+              ["Top Songs", crops.songs, "6"],
+              ["Minutes Listened", crops.minutes, "6"],
+              ["Top Genre", crops.genre, "7"],
+            ] as const;
+            for (const [
+              index,
+              [label, rectangle, mode],
+            ] of sections.entries()) {
+              if (cancelled) throw Error("Reading cancelled.");
+              progressBase = (fileIndex + 0.55 + index * 0.1125) / files.length;
+              progressSpan = 0.1125 / files.length;
+              await worker.setParameters({
+                tessedit_pageseg_mode: mode as import("tesseract.js").PSM,
+              });
+              const part = await worker.recognize(
+                canvas,
+                { rectangle },
+                { text: true },
+              );
+              // Labels come from the detected headings; field values remain actual recognized text.
+              const content = part.data.text.trim();
+              const [first, ...rest] = content.split(/\r?\n/);
+              const sameHeading =
+                first
+                  .trim()
+                  .replace(/:$/, "")
+                  .replace(/\s+/g, " ")
+                  .toLowerCase() === label.toLowerCase();
+              pieces.push(
+                `${label}\n${sameHeading ? rest.join("\n").trim() : content}`,
+              );
+            }
+            const before = extract(readText);
+            let focused = pieces.join("\n"),
+              after = extract(focused);
+            // Retain a valid, explicitly labeled full-card minutes reading if
+            // the focused numeric crop is unreadable; never manufacture digits.
+            if (after.minutes === null && before.minutes !== null) {
+              pieces[2] = `Minutes Listened\n${before.minutes}`;
+              focused = pieces.join("\n");
+              after = extract(focused);
+            }
+            if (
+              after.artists.length >= before.artists.length &&
+              after.songs.length >= before.songs.length &&
+              after.artists.length > 0
+            )
+              readText = focused;
+          }
+          text += readText + "\n";
+          onProgress((fileIndex + 1) / files.length);
+        } finally {
+          canvas.width = canvas.height = 0;
+        }
       } finally {
         bitmap.close();
       }

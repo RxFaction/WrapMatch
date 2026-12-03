@@ -14,6 +14,8 @@ export type Profile = {
   showLocation: boolean;
   instagram: string;
   shareContact: boolean;
+  email: string;
+  shareEmail: boolean;
 };
 export type Stored = { id: string; profile: Profile; token_hash: string };
 export type Scope = "global" | "country" | "region" | "city";
@@ -57,6 +59,8 @@ export const emptyProfile = (): Profile => ({
   showLocation: false,
   instagram: "",
   shareContact: false,
+  email: "",
+  shareEmail: false,
 });
 export function validate(input: unknown): Profile {
   if (!input || typeof input !== "object") throw Error("Profile is required.");
@@ -120,6 +124,19 @@ export function validate(input: unknown): Profile {
     throw Error("Enter a valid Instagram handle (no URL).");
   if (p.shareContact && !instagram)
     throw Error("Add a handle or turn contact sharing off.");
+  // Omitted choices from older clients never enable email sharing.
+  const email = str(p.email ?? "", 254);
+  if (p.shareEmail !== undefined && typeof p.shareEmail !== "boolean")
+    throw Error("Confirm your sharing choices.");
+  if (
+    email &&
+    !/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(
+      email,
+    )
+  )
+    throw Error("Enter a valid email address.");
+  if (p.shareEmail && !email)
+    throw Error("Add an email address or turn email sharing off.");
   if (
     p.minutes !== null &&
     (typeof p.minutes !== "number" ||
@@ -142,6 +159,8 @@ export function validate(input: unknown): Profile {
     showLocation: p.showLocation as boolean,
     instagram: instagram.toLowerCase(),
     shareContact: p.shareContact as boolean,
+    email,
+    shareEmail: p.shareEmail === true,
   };
 }
 const rank = (i: number) => 5 - i;
@@ -260,6 +279,10 @@ export function matches(me: Stored, records: Stored[], scope: Scope) {
             .filter(Boolean)
             .join(", ")
         : "",
+      email:
+        r.profile.shareEmail && e.artists.length >= CONFIG.contactArtists
+          ? r.profile.email
+          : "",
       instagram:
         r.profile.shareContact && e.artists.length >= CONFIG.contactArtists
           ? r.profile.instagram

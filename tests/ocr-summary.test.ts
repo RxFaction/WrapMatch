@@ -52,3 +52,31 @@ it("also extracts labeled minutes and a singular genre in separate sections", ()
   expect(e.minutes).toBe(21701);
   expect(e.genres).toEqual(["Emo Rap"]);
 });
+it("recovers fields from noisy headings without pretending text-only suffixes can be corrected", () => {
+  const e = extract(
+    readFileSync("tests/fixtures/wrapped-summary-noisy.txt", "utf8"),
+  );
+  expect(e.artists).toEqual([
+    "Mike Klubnika",
+    "Yeat",
+    "RioDaYung Og",
+    "$uicideboy$",
+    "BNYX®",
+  ]);
+  expect(e.songs).toHaveLength(5);
+  expect(e.minutes).toBe(21701);
+  // Position information is lost in pasted text: preserve these for review instead of guessing.
+  expect(e.songs[0].title).toBe("You are an Angel M");
+  expect(e.genres).toEqual(["Emo Rap L"]);
+});
+
+it("preserves ranked lists when a focused reading joins the number to a name", () => {
+  const e = extract(
+    "Top Artists\n1Mike Klubnika\n2Yeat\n3RioDaYung Og\n4$uicideboy$\n5BNYX®\nTop Songs\n1 You are an Angel\n2GOAGAIN\n3 Who Will Fix Me...\n4 Everglades\n5 just drifting",
+  );
+  expect(e.artists).toHaveLength(5);
+  expect(e.artists[3]).toBe("$uicideboy$");
+  expect(e.songs).toHaveLength(5);
+  expect(e.songs[1].title).toBe("GOAGAIN");
+  expect(extract("2GOAGAIN").songs).toEqual([]);
+});

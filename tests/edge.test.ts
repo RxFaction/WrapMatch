@@ -42,6 +42,8 @@ vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
         const {
           instagram_handle: _,
           share_contact: __,
+          email_address: ___,
+          share_email: ____,
           ...columns
         } = toColumns(r.profile);
         return { id: r.id, ...columns };
@@ -140,12 +142,26 @@ it("checks consent from fresh records; editing, withdrawal and deletion take eff
   rows.push({
     id: crypto.randomUUID(),
     token_hash: await hashToken(newToken()),
-    profile: { ...p, name: "Other", instagram: "shared", shareContact: true },
+    profile: {
+      ...p,
+      name: "Other",
+      instagram: "shared",
+      shareContact: true,
+      email: "other@example.com",
+      shareEmail: true,
+    },
   });
   expect(
     (await (await call("matches", token)).json()).matches[0].instagram,
   ).toBe("shared");
   rows[1].profile.shareContact = false;
+  expect((await (await call("matches", token)).json()).matches[0].email).toBe(
+    "other@example.com",
+  );
+  rows[1].profile.shareEmail = false;
+  expect((await (await call("matches", token)).json()).matches[0].email).toBe(
+    "",
+  );
   expect(
     (await (await call("matches", token)).json()).matches[0].instagram,
   ).toBe("");
@@ -218,9 +234,30 @@ it("lets legacy profiles revoke contact without first correcting old location la
       city: "Old city",
       shareContact: true,
       instagram: "example",
+      email: "example@example.com",
+      shareEmail: true,
     },
   });
   const r = await call("revoke-contact", token);
   expect(r.status).toBe(200);
   expect(rows[0].profile.shareContact).toBe(false);
+  expect(rows[0].profile.shareEmail).toBe(false);
+});
+
+it("saves optional email and withdraws both contact consents", async () => {
+  const result = await call("create", "", {
+    profile: { ...p, email: "music@example.com", shareEmail: true },
+  });
+  expect(result.status).toBe(200);
+  const { token } = await result.json();
+  expect((await (await call("read", token)).json()).profile).toMatchObject({
+    email: "music@example.com",
+    shareEmail: true,
+  });
+  await call("withdraw", token);
+  expect(rows[0].profile).toMatchObject({
+    participating: false,
+    shareEmail: false,
+    shareContact: false,
+  });
 });

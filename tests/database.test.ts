@@ -32,7 +32,7 @@ const p: Profile = {
 };
 const createSql =
   "select public.create_profile(" +
-  Array.from({ length: 17 }, (_, i) => "$" + (i + 1)).join(",") +
+  Array.from({ length: 19 }, (_, i) => "$" + (i + 1)).join(",") +
   ") as id";
 const args = (p: Profile, hash: string) =>
   Object.values(createArguments(p, hash));
@@ -70,6 +70,9 @@ beforeAll(async () => {
   await db.exec("update public.app_settings set signups_paused=true");
   await db.exec(
     readFileSync("supabase/migrations/202612020002_typed_profiles.sql", "utf8"),
+  );
+  await db.exec(
+    readFileSync("supabase/migrations/202612030001_email_contact.sql", "utf8"),
   );
 });
 beforeEach(async () => db.exec("begin"));
@@ -163,6 +166,8 @@ it("returns bounded typed candidates without contact columns, tokens, self or wi
   expect(rows.rows).toHaveLength(1);
   expect(rows.rows[0]).not.toHaveProperty("instagram_handle");
   expect(rows.rows[0]).not.toHaveProperty("share_contact");
+  expect(rows.rows[0]).not.toHaveProperty("email_address");
+  expect(rows.rows[0]).not.toHaveProperty("share_email");
   expect(rows.rows[0]).not.toHaveProperty("token_hash");
   expect(rows.rows[0]).not.toHaveProperty("profile");
   expect(
@@ -227,6 +232,53 @@ it("enforces typed list limits, song pair lengths, adulthood, minutes and contac
       ]),
     ).rejects.toThrow();
     await db.exec("rollback to savepoint invalid");
+  }
+});
+it("preserves old signup calls and independently stores email consent", async () => {
+  await db.exec("update public.app_settings set signups_paused=false");
+  const legacySql =
+    "select public.create_profile(" +
+    Array.from({ length: 17 }, (_, i) => "$" + (i + 1)).join(",") +
+    ") as id";
+  await db.query(legacySql, args(p, "c".repeat(64)).slice(0, 17));
+  const old = (
+    await db.query<ProfileRow>("select * from profiles where token_hash=$1", [
+      "c".repeat(64),
+    ])
+  ).rows[0];
+  expect(fromRow(old).profile).toMatchObject({ email: "", shareEmail: false });
+  await db.query(
+    createSql,
+    args(
+      {
+        ...p,
+        email: "music@example.com",
+        shareEmail: true,
+        shareContact: false,
+      },
+      "d".repeat(64),
+    ),
+  );
+  const fresh = (
+    await db.query<ProfileRow>("select * from profiles where token_hash=$1", [
+      "d".repeat(64),
+    ])
+  ).rows[0];
+  expect(fromRow(fresh).profile).toMatchObject({
+    email: "music@example.com",
+    shareEmail: true,
+    shareContact: false,
+  });
+  for (const patch of [
+    "email_address=''",
+    "email_address='bad address'",
+    "email_address=E'a@example.com\\r\\nBcc: x@example.com'",
+  ]) {
+    await db.exec("savepoint bad_email");
+    await expect(
+      db.query(`update profiles set ${patch} where id=$1`, [fresh.id]),
+    ).rejects.toThrow();
+    await db.exec("rollback to savepoint bad_email");
   }
 });
 it("binds hostile city text as data, without executing SQL", async () => {

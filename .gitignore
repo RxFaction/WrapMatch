@@ -6,3 +6,5 @@ dist/
 supabase/.temp/
 test-results/
 *.tsbuildinfo
+.vercel
+.env*

@@ -7,6 +7,8 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => storage.delete(k),
 });
 // Keep local tests local even when the workspace is configured for a live project.
+vi.stubEnv("DEV", true);
+vi.stubEnv("VITE_LOCAL_PREVIEW", "true");
 vi.stubEnv("VITE_SUPABASE_URL", "");
 vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
 const { request, demo } = await import("../src/api");
@@ -23,7 +25,7 @@ it("runs creation, authorization, editing, revocation, withdrawal and deletion l
   };
   const created = await request("create", "", p);
   const token = created.token!;
-  await expect(request("read", "a".repeat(64))).rejects.toThrow("authorize");
+  await expect(request("read", "a".repeat(64))).rejects.toThrow("private link");
   expect((await request("matches", token)).matches!.length).toBeGreaterThan(0);
   await request("update", token, { ...p, name: "Edited", shareContact: false });
   expect((await request("read", token)).profile!.name).toBe("Edited");
@@ -31,7 +33,7 @@ it("runs creation, authorization, editing, revocation, withdrawal and deletion l
   await request("withdraw", token);
   expect((await request("matches", token)).matches).toEqual([]);
   await request("delete", token);
-  await expect(request("read", token)).rejects.toThrow("authorize");
+  await expect(request("read", token)).rejects.toThrow("private link");
   expect(storage.has("wrapmatch-demo-v1")).toBe(true);
   expect([...storage.keys()].some((k) => k.includes("live"))).toBe(false);
   expect(storage.get("wrapmatch-demo-v1")).not.toContain(token);

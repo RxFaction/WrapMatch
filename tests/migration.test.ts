@@ -15,8 +15,13 @@ const reverse = readFileSync(
   "supabase/rollback/typed_profiles_to_json.sql",
   "utf8",
 );
+const {
+  email: _email,
+  shareEmail: _shareEmail,
+  ...legacyDefaults
+} = emptyProfile();
 const p = {
-  ...emptyProfile(),
+  ...legacyDefaults,
   name: "Björk fan",
   adult: true,
   artists: ["A", "B", "C", "D", "E"],
@@ -105,7 +110,11 @@ it("reverses and reapplies the migration without changing IDs, hashes, timestamp
     await db.exec(typed);
     const row = (await db.query<ProfileRow>("select * from public.profiles"))
       .rows[0];
-    expect(fromRow(row).profile).toEqual(p);
+    expect(fromRow(row).profile).toEqual({
+      ...p,
+      email: "",
+      shareEmail: false,
+    });
     expect(row.id).toBe(before.id);
     expect(row.token_hash).toBe(before.token_hash);
   } finally {
