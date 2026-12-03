@@ -1,0 +1,3 @@
+project_id = "wrapmatch"
+[functions.wrapmatch]
+verify_jwt = false
