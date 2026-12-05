@@ -1083,9 +1083,6 @@ function App() {
                 <span className="visual-label">{t.home.artLabel}</span>
                 <Wave />
                 <div className="visual-caption">
-                  <span className="sound-mark" aria-hidden="true">
-                    ✳
-                  </span>
                   <p>{t.home.artCaption}</p>
                 </div>
               </div>

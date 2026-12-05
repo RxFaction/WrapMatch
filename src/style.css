@@ -440,16 +440,10 @@ button {
   align-items: center;
 }
 .visual-caption p {
-  font-size: 0.8125rem;
+  font-size: 1.25rem;
+  font-weight: 800;
   color: #bfb6cf;
-  max-width: 165px;
   line-height: 1.6;
-}
-.sound-mark {
-  font-size: 2.5rem;
-  line-height: 1;
-  color: var(--cyan);
-  font-weight: 400;
 }
 .how-section {
   border-top: 1px solid var(--line);
@@ -1721,11 +1715,7 @@ progress::-moz-progress-bar {
     gap: 10px;
   }
   .visual-caption p {
-    font-size: 0.6875rem;
-    max-width: 180px;
-  }
-  .sound-mark {
-    font-size: 1.7rem;
+    font-size: 1.125rem;
   }
   .how-section {
     padding-top: 30px;
