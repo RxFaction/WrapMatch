@@ -10,8 +10,10 @@ WrapMatch helps people connect through their music taste. Bring your Spotify Wra
 
 ## Early traction
 
-- **300+ user signups in under 24 hours.**
-- **70+ verified matches**, counted as unique qualifying pairs sharing at least two top artists.
+- **350+ user signups in under 24 hours.**
+- **80+ verified matches**, counted as unique qualifying pairs sharing at least two top artists.
+- **Users in 42+ countries
+  
 
 ## Technology stack
 
